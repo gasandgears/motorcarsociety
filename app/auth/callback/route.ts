@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(
         code, flowId === null ? undefined : { flowId },
       );
-      if (!error && data.session && data.redirectType === "recovery") {
+      if (!error && data.session && "redirectType" in data && data.redirectType === "recovery") {
         return enterReset(data.session.user.id);
       }
       if (resetRequested || ((error || !data.session) && next === "/")) return redirect(invalidRecoveryPath);
