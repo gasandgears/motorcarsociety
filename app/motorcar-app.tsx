@@ -34,6 +34,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ComingSoon } from "@/components/coming-soon";
 import { ComingSoonSettings } from "@/components/coming-soon-settings";
+import { RegistryVinControls } from "@/components/registry-vin-controls";
 import {
   Dialog,
   DialogContent,
@@ -416,6 +417,7 @@ type RegistryVehicleData = {
 function SendRegistryCar({ carId, fullWidth = false }: { carId: string; fullWidth?: boolean }) {
   const [shareEmail, setShareEmail] = useState("");
   const [shareNote, setShareNote] = useState("");
+  const [reviewedCover, setReviewedCover] = useState(false);
   const [shareStatus, setShareStatus] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
   const [shareSent, setShareSent] = useState(false);
@@ -429,7 +431,7 @@ function SendRegistryCar({ carId, fullWidth = false }: { carId: string; fullWidt
     try {
       const response = await fetch(`/api/registry/${carId}/share`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: shareEmail, note: shareNote, requestId: shareAttempt.current }),
+        body: JSON.stringify({ email: shareEmail, note: shareNote, includeReviewedPhoto: reviewedCover, requestId: shareAttempt.current }),
       });
       const payload = await response.json() as { sent?: boolean; error?: string; uncertain?: boolean };
       if (!response.ok || !payload.sent) {
@@ -445,7 +447,7 @@ function SendRegistryCar({ carId, fullWidth = false }: { carId: string; fullWidt
     }
   };
   return <Dialog onOpenChange={(open) => {
-              if (open && shareSent) { setShareEmail(""); setShareNote(""); setShareStatus(""); setShareSent(false); shareAttempt.current = ""; }
+              if (open && shareSent) { setShareEmail(""); setShareNote(""); setReviewedCover(false); setShareStatus(""); setShareSent(false); shareAttempt.current = ""; }
             }}>
               <DialogTrigger asChild><Button type="button" className={`${fullWidth ? "mt-3 w-full" : ""} min-h-12 bg-[#a51c28] px-5 text-base font-semibold text-white hover:bg-[#861723] focus-visible:ring-white/80`}><Share2 className="mr-2 size-5" />Send this car</Button></DialogTrigger>
               <DialogContent className="max-h-[90vh] overflow-y-auto border-white/12 bg-[#171918] p-6 text-white sm:max-w-lg sm:p-8">
@@ -453,7 +455,8 @@ function SendRegistryCar({ carId, fullWidth = false }: { carId: string; fullWidt
                 <form className="mt-6 space-y-5" onSubmit={sendShare}>
                   <div><label className="field-label" htmlFor="share-email">Recipient’s email address</label><input id="share-email" type="email" value={shareEmail} required maxLength={254} disabled={shareBusy || shareSent} onChange={(event) => { setShareEmail(event.target.value); shareAttempt.current = ""; setShareStatus(""); }} className="field mt-2" placeholder="friend@example.com" /></div>
                   <label className="block text-sm text-white/85">Note (optional)<textarea value={shareNote} maxLength={1000} rows={4} disabled={shareBusy || shareSent} onChange={(event) => { setShareNote(event.target.value); shareAttempt.current = ""; setShareStatus(""); }} className="field mt-2" placeholder="Add a personal note…" /></label>
-                  <p className="text-sm leading-6 text-white/65">If they choose Not interested, their link stops working. Seller records stay private.</p>
+                  <label className="flex items-start gap-3 text-sm text-white/85"><input type="checkbox" className="mt-1 size-4" checked={reviewedCover} disabled={shareBusy || shareSent} onChange={(event) => { setReviewedCover(event.target.checked); shareAttempt.current = ""; setShareStatus(""); }} /><span>Include the current cover photo. I’ve checked that it shows no VIN, plate or paperwork.</span></label>
+                  <p className="text-sm leading-6 text-white/65">The VIN stays hidden unless Dean or Barnaby shares it after the recipient confirms interest. Not interested closes the link.</p>
                   <DialogFooter>
                     <Button type="submit" disabled={shareBusy || shareSent || !shareEmail.trim()} className="h-13 w-full bg-[var(--gold)] text-[#111] hover:bg-[var(--gold-light)]"><Mail className="mr-2 size-5" />{shareBusy ? "Sending…" : shareSent ? "Sent" : "Send private link"}</Button>
                   </DialogFooter>
@@ -463,7 +466,7 @@ function SendRegistryCar({ carId, fullWidth = false }: { carId: string; fullWidt
             </Dialog>;
 }
 
-function RegistryVehicle({ carId, userEmail, signInPath, onBack }: { carId: string; userEmail: string | null; signInPath: string; onBack: () => void }) {
+function RegistryVehicle({ carId, userEmail, signInPath, onBack, canManageVin }: { carId: string; userEmail: string | null; signInPath: string; onBack: () => void; canManageVin: boolean }) {
   const [car, setCar] = useState<RegistryVehicleData | null>(null);
   const [photos, setPhotos] = useState<{ id: string; filename: string; url: string }[]>([]);
   const [videos, setVideos] = useState<{ id: string; filename: string; url: string; provider?: "upload" | "youtube" }[]>([]);
@@ -541,6 +544,7 @@ function RegistryVehicle({ carId, userEmail, signInPath, onBack }: { carId: stri
             {error && <p className="mt-5 rounded-lg border border-red-400/25 bg-red-400/10 p-4 text-sm text-red-100">{error}</p>}
             {userEmail ? <Button disabled={requesting || requested} onClick={() => void requestDossier()} className="mt-7 h-14 w-full bg-[var(--gold)] text-base font-semibold text-[#111] hover:bg-[var(--gold-light)]">{requesting ? "Sending request…" : requested ? "Dossier requested" : "Request Private Dossier"}{requested ? <Check className="ml-2 size-5" /> : <ArrowRight className="ml-2 size-5" />}</Button> : <a href={signInPath} target="_top" className="mt-7 inline-flex min-h-14 w-full items-center justify-center rounded-lg bg-[var(--gold)] px-6 font-semibold text-[#111]">Sign in to request dossier<ArrowRight className="ml-2 size-5" /></a>}
             {shareEnabledCar === carId && <SendRegistryCar key={carId} carId={carId} fullWidth />}
+            {shareEnabledCar === carId && canManageVin && <RegistryVinControls key={carId} carId={carId} dark />}
             <p className="mt-4 text-center text-sm leading-6 text-white/42">Requests are reviewed personally. Source documents remain restricted to Motorcar Society staff.</p>
           </aside>
         </div>
@@ -1073,7 +1077,7 @@ function registryCategoryForFile(file: SavedFileDetail): FileCategory {
   return packetCategory || (file.category as FileCategory) || "records";
 }
 
-function CarIntake({ setView, existingCarId, onCarCreated, onPreview, signInPath, returnView }: { setView: (view: View) => void; existingCarId: string | null; onCarCreated: (id: string) => void; onPreview: (id: string) => void; signInPath: string; returnView: "desk" | "admin" }) {
+function CarIntake({ setView, existingCarId, onCarCreated, onPreview, signInPath, returnView, canManageVin }: { canManageVin: boolean; setView: (view: View) => void; existingCarId: string | null; onCarCreated: (id: string) => void; onPreview: (id: string) => void; signInPath: string; returnView: "desk" | "admin" }) {
   const returnLabel = returnView === "admin" ? "Admin Console" : "Barnaby’s Desk";
   const [step, setStep] = useState(1);
   const [recordCreated, setRecordCreated] = useState(false);
@@ -1579,7 +1583,7 @@ function CarIntake({ setView, existingCarId, onCarCreated, onPreview, signInPath
             <h1 className="mt-3 font-display text-5xl leading-none sm:text-6xl">{existingCarId ? carName : "Add a Car"}</h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-black/58">Get the deal into the system now. Photos and paperwork can follow.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3"><div className="rounded-lg border border-[#60765c]/24 bg-[#60765c]/8 px-4 py-3 text-sm font-semibold text-[#52654e]"><ShieldCheck className="mr-2 inline size-4" />Secure storage active</div>{savedCarId && returnView === "admin" && <SendRegistryCar key={savedCarId} carId={savedCarId} />}{savedCarId && <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#806c49]/20 bg-white px-4 text-sm font-semibold text-[#6f5b39]">Upload finished hero<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Upload finished hero" onChange={(event) => { void handleUploads(event.target.files, "hero"); event.currentTarget.value = ""; }} /></label>}</div>
+          <div className="flex flex-wrap items-center gap-3"><div className="rounded-lg border border-[#60765c]/24 bg-[#60765c]/8 px-4 py-3 text-sm font-semibold text-[#52654e]"><ShieldCheck className="mr-2 inline size-4" />Secure storage active</div>{savedCarId && returnView === "admin" && <SendRegistryCar key={savedCarId} carId={savedCarId} />}{savedCarId && canManageVin && <RegistryVinControls key={savedCarId} carId={savedCarId} />}{savedCarId && <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#806c49]/20 bg-white px-4 text-sm font-semibold text-[#6f5b39]">Upload finished hero<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Upload finished hero" onChange={(event) => { void handleUploads(event.target.files, "hero"); event.currentTarget.value = ""; }} /></label>}</div>
         </div>
 
         <nav className="mt-9 grid gap-2 rounded-2xl border border-black/10 bg-white/55 p-2 sm:grid-cols-4" aria-label="Car intake progress">
@@ -2241,16 +2245,17 @@ export default function MotorcarApp({ signInPath, signOutPath, userEmail, initia
   const canAccessDesk = account?.role === "barnaby" && account.status === "approved";
   const canAccessAdmin = account?.role === "admin" && account.status === "approved";
   const canManageCars = canAccessDesk || canAccessAdmin;
+  const canManageVin = Boolean(canAccessAdmin && ["bbforcars@gmail.com", "deank@kirklanddigital.com"].includes(account?.email.trim().toLowerCase() ?? ""));
   return (
     <div className="min-h-screen bg-[#101211]">
       <Header view={view} setView={(next) => { if (view === "vehicle") window.history.pushState({}, "", "/"); setView(next); }} canAccessDesk={canAccessDesk} canAccessAdmin={canAccessAdmin} userEmail={userEmail} signInPath={signInPath} />
       {view === "registry" && <Registry setView={setView} onOpenCar={openVehiclePage} userEmail={userEmail} showMemberActions={!canAccessDesk && !canAccessAdmin} adminCarActions={canAccessAdmin} />}
-      {view === "vehicle" && registryCarId && <RegistryVehicle carId={registryCarId} userEmail={userEmail} signInPath={signInPath} onBack={returnToRegistry} />}
+      {view === "vehicle" && registryCarId && <RegistryVehicle carId={registryCarId} userEmail={userEmail} signInPath={signInPath} onBack={returnToRegistry} canManageVin={canManageVin} />}
       {view === "wanted" && <WantedVehicleList userEmail={userEmail} signInPath={signInPath} />}
       {view === "desk" && canAccessDesk && <BarnabyDesk signInPath={signInPath} onAddCar={() => { setActiveCarId(null); setView("intake"); }} onOpenCar={(id) => { setActiveCarId(id); setView("intake"); }} />}
       {view === "admin" && canAccessAdmin && <AdminConsole section={adminSection} onOpenCar={(id) => { setActiveCarId(id || null); setView("intake"); }} />}
       {view === "admin" && !canAccessAdmin && <Membership account={account} setAccount={setAccount} signInPath={signInPath} signOutPath={signOutPath} setView={setView} />}
-      {view === "intake" && canManageCars && <CarIntake signInPath={signInPath} setView={setView} existingCarId={activeCarId} onCarCreated={setActiveCarId} onPreview={openVehiclePage} returnView={canAccessAdmin ? "admin" : "desk"} />}
+      {view === "intake" && canManageCars && <CarIntake signInPath={signInPath} setView={setView} existingCarId={activeCarId} onCarCreated={setActiveCarId} onPreview={openVehiclePage} returnView={canAccessAdmin ? "admin" : "desk"} canManageVin={canManageVin} />}
       {view === "membership" && <Membership key={account?.updatedAt || account?.userId || "anonymous"} account={account} setAccount={setAccount} signInPath={signInPath} signOutPath={signOutPath} setView={setView} />}
       <footer className="border-t border-white/10 bg-[#0d0e0e] px-5 py-8 text-white/46 sm:px-8 lg:px-12">
         <div className="mx-auto flex max-w-[90rem] flex-col gap-5 text-sm sm:flex-row sm:items-center sm:justify-between">

@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import sharp from "sharp";
 import { getDb } from "@/db";
 import { carFiles } from "@/db/schema";
 import { getBucket } from "@/app/api/_lib";
@@ -15,6 +16,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
     if (!photo || !["image/jpeg", "image/png", "image/webp"].includes(photo.contentType)) return new Response(null, { status: 404, headers });
     const object = await getBucket().get(photo.storageKey);
     if (!object) return new Response(null, { status: 404, headers });
-    return new Response(object.body, { headers: { ...headers, "Content-Type": photo.contentType } });
+    const source = Buffer.from(await new Response(object.body).arrayBuffer());
+    const jpeg = await sharp(source).rotate().resize({ width: 1600, height: 1200, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 86 }).toBuffer();
+    return new Response(new Uint8Array(jpeg), { headers: { ...headers, "Content-Type": "image/jpeg" } });
   } catch { return new Response(null, { status: 404, headers }); }
 }

@@ -17,7 +17,8 @@ async function load(path, modules) {
 
 test("private email invites have distinct links; interest leaves one open and decline only disables its own", async (t) => {
   const carId = "5dc7cb1d-9549-490a-b660-ae4a5d99bb19";
-  const car = { id: carId, year: "1964", make: "Example", model: "Coupe", status: "review", visibility: "private", updated_at: Date.now(), seller_email: "private@example.test" };
+  const exampleVin = "1HGCM82633A004352";
+  const car = { id: carId, year: "1964", make: "Example", model: `Coupe, VIN ${exampleVin}`, vin: exampleVin, exterior_color: "Red", status: "review", visibility: "private", updated_at: Date.now(), seller_email: "private@example.test" };
   const data = { cars: [car], car_files: [], car_introductions: [] };
   const client = { from(table) {
     const filters = [];
@@ -26,7 +27,7 @@ test("private email invites have distinct links; interest leaves one open and de
       select(_columns, params) { count = Boolean(params?.count); return q; },
       insert(payload) { mode = "insert"; write = payload; return q; },
       update(payload) { mode = "update"; write = payload; return q; },
-      eq(key, value) { filters.push(row => row[key] === value); return q; },
+      eq(key, value) { filters.push(row => key === "car->>channel" ? row.car?.channel === value : key === "car" ? JSON.stringify(row.car) === value : row[key] === value); return q; },
       in(key, values) { filters.push(row => values.includes(row[key])); return q; },
       is(key, value) { filters.push(row => (row[key] ?? null) === value); return q; },
       gt(key, value) { filters.push(row => row[key] > value); return q; },
@@ -47,6 +48,8 @@ test("private email invites have distinct links; interest leaves one open and de
   const share = await load("lib/registry-share.ts", {
     "node:crypto": actualCrypto,
     "@/app/api/_lib": { db: () => client },
+    "@/lib/registry-vin": await load("lib/registry-vin.ts", {}),
+    "@/lib/registry-share-email": await load("lib/registry-share-email.ts", {}),
     "@/lib/registry-access": { canPreviewRegistryCar: c => c.status === "released" && ["public", "members", "private"].includes(c.visibility) },
   });
   const staff = { userId: "fixture-staff", email: "bbforcars@gmail.com", status: "approved", role: "admin" };
@@ -64,6 +67,9 @@ test("private email invites have distinct links; interest leaves one open and de
     const payload = JSON.parse(options.body);
     assert.equal(payload.reply_to, staff.email);
     assert.doesNotMatch(payload.text, /private@example.test/);
+    assert.ok(!payload.text.includes(exampleVin));
+    assert.ok(!payload.html.includes(exampleVin));
+    assert.match(payload.html, /href="https:\/\/www\.collectorlegacy\.com\/car-share\/[A-Za-z0-9_-]{43}"/);
     return Response.json({ id: "mock-resend-id" });
   });
   const oldKey = process.env.RESEND_API_KEY, oldFrom = process.env.INQUIRY_EMAIL_FROM;
@@ -86,7 +92,7 @@ test("private email invites have distinct links; interest leaves one open and de
   const origin = "https://motorcarsociety.vercel.app";
   const url = origin + `/api/registry/${carId}/share`;
   const sharePost = (address, requestId, requestOrigin = origin, signedIn = true) =>
-    endpoint.POST(new Request(url, { method: "POST", headers: { origin: requestOrigin, ...(signedIn ? { "x-test-staff": "yes" } : {}) }, body: JSON.stringify({ email: address, requestId }) }), { params: Promise.resolve({ id: carId }) });
+    endpoint.POST(new Request(url, { method: "POST", headers: { origin: requestOrigin, ...(signedIn ? { "x-test-staff": "yes" } : {}) }, body: JSON.stringify({ email: address, requestId, note: `Note includes VIN ${exampleVin}` }) }), { params: Promise.resolve({ id: carId }) });
   const requestId1 = "8306bc85-6a28-42aa-87f6-8027a54b1394", requestId2 = "8306bc85-6a28-42aa-87f6-8027a54b1395";
   assert.equal((await sharePost("a@example.test", requestId1, "https://unrelated.example")).status, 403);
   assert.equal((await sharePost("a@example.test", requestId1, origin, false)).status, 401);
@@ -99,6 +105,14 @@ test("private email invites have distinct links; interest leaves one open and de
   assert.equal(data.car_introductions[0].token_hash, createHash("sha256").update(tokens[0]).digest("hex"));
   assert.ok(!JSON.stringify(data.car_introductions).includes(tokens[0]));
   assert.equal((await share.openCarShare(tokens[0])).car.id, carId);
+  assert.equal((await share.openCarShare(tokens[0])).car.vin, "");
+  assert.ok(!JSON.stringify(await share.openCarShare(tokens[0])).includes(exampleVin));
+  assert.deepEqual((await share.listShareVinRecipients(carId)).recipients, []);
+  assert.equal(await share.setShareVinPermission(carId, requestId1, true, staff.userId), "inactive");
+  assert.equal(share.canManageCarShareVin(staff), true);
+  assert.equal(share.canManageCarShareVin({ ...staff, email: "deank@kirklanddigital.com" }), true);
+  assert.equal(share.canManageCarShareVin({ ...staff, email: "dean@example.test" }), false);
+  assert.equal(share.canManageCarShareVin({ ...staff, status: "pending" }), false);
 
   const response = await load("app/api/car-share/[token]/respond/route.ts", { "@/lib/registry-share": share });
   const choose = (token, decision, site = "same-origin") =>
@@ -106,6 +120,16 @@ test("private email invites have distinct links; interest leaves one open and de
   assert.equal((await choose(tokens[0], "no", "cross-site")).status, 403);
   assert.equal((await choose(tokens[0], "yes")).status, 303);
   assert.equal((await share.openCarShare(tokens[0])).response, "yes");
+  assert.equal((await share.openCarShare(tokens[0])).car.vin, "");
+  assert.equal((await share.listShareVinRecipients(carId)).recipients.length, 1);
+  assert.equal(await share.setShareVinPermission(carId, requestId1, true, staff.userId), "saved");
+  assert.equal((await share.openCarShare(tokens[0])).car.vin, exampleVin);
+  assert.equal((await share.openCarShare(tokens[1])).car.vin, "");
+  car.vin = "1HGCM82633A004353";
+  assert.equal((await share.openCarShare(tokens[0])).car.vin, "");
+  car.vin = exampleVin;
+  assert.equal(await share.setShareVinPermission(carId, requestId1, false, staff.userId), "saved");
+  assert.equal((await share.openCarShare(tokens[0])).car.vin, "");
   assert.equal((await choose(tokens[0], "no")).status, 303);
   assert.equal(await share.openCarShare(tokens[0]), null);
   assert.equal((await share.openCarShare(tokens[1])).car.id, carId);

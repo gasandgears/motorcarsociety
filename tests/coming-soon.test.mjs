@@ -20,7 +20,8 @@ test('Coming Soon exposes only explicitly enabled titles and selected hero cover
   assert.match(source, /\["intake", "review", "ready"\]/);
   assert.match(source, /eq\(comingSoonPreviews.enabled, true\)/);
   assert.match(source, /eq\(carFiles.category, "hero"\)/);
-  assert.doesNotMatch(source, /cars\.(notes|sellerName|sellerEmail|sellerPhone|location|expectedPrice|vin|overview)/);
+  assert.doesNotMatch(source, /cars\.(notes|sellerName|sellerEmail|sellerPhone|location|expectedPrice|overview)/);
+  assert.match(source, /title: redactRegistryVin\(title, vin\)/);
   const cover = await readFile(new URL('../app/api/coming-soon/[id]/cover/route.ts', import.meta.url), 'utf8');
   assert.match(cover, /eq\(comingSoonPreviews.enabled, true\)/);
   assert.match(cover, /inArray\(cars.status, comingSoonStatuses\)/);

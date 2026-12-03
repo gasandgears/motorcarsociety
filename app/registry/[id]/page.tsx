@@ -12,7 +12,7 @@ import MotorcarApp from "../../motorcar-app";
 export const dynamic = "force-dynamic";
 
 const getTeaser = cache(async (id: string) => {
-  const [car] = await getDb().select({ id: cars.id, year: cars.year, make: cars.make, model: cars.model, category: cars.category, status: cars.status, visibility: cars.visibility }).from(cars).where(eq(cars.id, id)).limit(1);
+  const [car] = await getDb().select({ id: cars.id, year: cars.year, vin: cars.vin, make: cars.make, model: cars.model, category: cars.category, status: cars.status, visibility: cars.visibility }).from(cars).where(eq(cars.id, id)).limit(1);
   if (!car || !canPreviewRegistryCar(car)) return null;
   const [hero] = await getDb().select({ id: carFiles.id }).from(carFiles).where(and(eq(carFiles.carId, id), eq(carFiles.category, "hero"))).limit(1);
   return registryTeaser(car, hero ? `/api/registry/${id}/photos/${hero.id}` : undefined);
