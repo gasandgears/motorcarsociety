@@ -12,13 +12,13 @@ function friendlyError(message: string) {
   return message;
 }
 
-export default function SignInForm({ returnTo, initialMode = "signin", resetLinkInvalid = false }: { returnTo: string; initialMode?: Mode; resetLinkInvalid?: boolean }) {
+export default function SignInForm({ returnTo, initialMode = "signin", resetLinkInvalid = false, passwordUpdated = false, recoverySignoutFailed = false }: { returnTo: string; initialMode?: Mode; resetLinkInvalid?: boolean; passwordUpdated?: boolean; recoverySignoutFailed?: boolean }) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [newsletterOptIn, setNewsletterOptIn] = useState(true);
-  const [message, setMessage] = useState(resetLinkInvalid ? "This reset link couldn’t be used. Request a fresh link below and open it in this same browser." : "");
+  const [message, setMessage] = useState(resetLinkInvalid ? "This reset link couldn’t be used. Request a fresh link below and open it in this same browser." : passwordUpdated ? "Your password was reset. Sign in with your new password." : recoverySignoutFailed ? "Your password was saved, but automatic sign-out couldn’t be confirmed. You can still sign in with your new password." : "");
   const [sending, setSending] = useState(false);
 
   const changeMode = (next: Mode) => {

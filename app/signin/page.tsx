@@ -12,6 +12,8 @@ export default async function SignInPage({
     <SignInForm
       returnTo={safeReturnPath(params.return_to)}
       initialMode={mode}
+      passwordUpdated={params.reset === "updated"}
+      recoverySignoutFailed={params.reset === "signout"}
       resetLinkInvalid={mode === "forgot" && params.reset === "invalid"}
     />
   );
