@@ -12,13 +12,13 @@ function friendlyError(message: string) {
   return message;
 }
 
-export default function SignInForm({ returnTo, initialMode = "signin" }: { returnTo: string; initialMode?: Mode }) {
+export default function SignInForm({ returnTo, initialMode = "signin", resetLinkInvalid = false }: { returnTo: string; initialMode?: Mode; resetLinkInvalid?: boolean }) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [newsletterOptIn, setNewsletterOptIn] = useState(true);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(resetLinkInvalid ? "This reset link couldn’t be used. Request a fresh link below and open it in this same browser." : "");
   const [sending, setSending] = useState(false);
 
   const changeMode = (next: Mode) => {
@@ -41,7 +41,7 @@ export default function SignInForm({ returnTo, initialMode = "signin" }: { retur
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
       });
-      setMessage(error ? friendlyError(error.message) : "Check your email for a secure password-reset link.");
+      setMessage(error ? friendlyError(error.message) : "If an account exists for this email, you’ll get a password-reset link. Open it in the same browser you used to request it.");
       setSending(false);
       return;
     }
