@@ -203,7 +203,7 @@ function Landing({ signInPath }: { signInPath: string }) {
   );
 }
 
-function Registry({ setView, onOpenCar, userEmail, showMemberActions = true }: { setView: (view: View) => void; onOpenCar: (id: string) => void; userEmail: string | null; showMemberActions?: boolean }) {
+function Registry({ setView, onOpenCar, userEmail, showMemberActions = true, adminCarActions = false }: { adminCarActions?: boolean; setView: (view: View) => void; onOpenCar: (id: string) => void; userEmail: string | null; showMemberActions?: boolean }) {
   const [registryCars, setRegistryCars] = useState<RegistryCar[]>([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -353,7 +353,7 @@ function Registry({ setView, onOpenCar, userEmail, showMemberActions = true }: {
         </div>
       </section>
 
-      <ComingSoon />
+      <ComingSoon onOpenStaffCar={adminCarActions ? onOpenCar : undefined} />
 
       {showMemberActions && <section className="bg-[#e9e5dc] px-5 py-16 text-[#171918] sm:px-8 lg:px-12 lg:py-20">
         <div className="mx-auto grid max-w-[90rem] gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-center">
@@ -413,6 +413,56 @@ type RegistryVehicleData = {
   restorationSummary: string;
 };
 
+function SendRegistryCar({ carId, fullWidth = false }: { carId: string; fullWidth?: boolean }) {
+  const [shareEmail, setShareEmail] = useState("");
+  const [shareNote, setShareNote] = useState("");
+  const [shareStatus, setShareStatus] = useState("");
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareSent, setShareSent] = useState(false);
+  const shareAttempt = useRef("");
+  const sendShare = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (shareBusy || shareSent) return;
+    shareAttempt.current ||= crypto.randomUUID();
+    setShareBusy(true);
+    setShareStatus("");
+    try {
+      const response = await fetch(`/api/registry/${carId}/share`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: shareEmail, note: shareNote, requestId: shareAttempt.current }),
+      });
+      const payload = await response.json() as { sent?: boolean; error?: string; uncertain?: boolean };
+      if (!response.ok || !payload.sent) {
+        if (!payload.uncertain) shareAttempt.current = "";
+        throw new Error(payload.error || "The email could not be sent.");
+      }
+      setShareSent(true);
+      setShareStatus(`Private link sent to ${shareEmail.trim()}.`);
+    } catch (caught) {
+      setShareStatus(caught instanceof Error ? caught.message : "Delivery wasn’t confirmed.");
+    } finally {
+      setShareBusy(false);
+    }
+  };
+  return <Dialog onOpenChange={(open) => {
+              if (open && shareSent) { setShareEmail(""); setShareNote(""); setShareStatus(""); setShareSent(false); shareAttempt.current = ""; }
+            }}>
+              <DialogTrigger asChild><Button type="button" className={`${fullWidth ? "mt-3 w-full" : ""} min-h-12 bg-[#a51c28] px-5 text-base font-semibold text-white hover:bg-[#861723] focus-visible:ring-white/80`}><Share2 className="mr-2 size-5" />Send this car</Button></DialogTrigger>
+              <DialogContent className="max-h-[90vh] overflow-y-auto border-white/12 bg-[#171918] p-6 text-white sm:max-w-lg sm:p-8">
+                <DialogHeader><DialogTitle className="font-display text-4xl font-normal">Send this car</DialogTitle><DialogDescription className="mt-2 text-base leading-7 text-white/60">Email a private link to this one car directly from the Registry.</DialogDescription></DialogHeader>
+                <form className="mt-6 space-y-5" onSubmit={sendShare}>
+                  <div><label className="field-label" htmlFor="share-email">Recipient’s email address</label><input id="share-email" type="email" value={shareEmail} required maxLength={254} disabled={shareBusy || shareSent} onChange={(event) => { setShareEmail(event.target.value); shareAttempt.current = ""; setShareStatus(""); }} className="field mt-2" placeholder="friend@example.com" /></div>
+                  <label className="block text-sm text-white/85">Note (optional)<textarea value={shareNote} maxLength={1000} rows={4} disabled={shareBusy || shareSent} onChange={(event) => { setShareNote(event.target.value); shareAttempt.current = ""; setShareStatus(""); }} className="field mt-2" placeholder="Add a personal note…" /></label>
+                  <p className="text-sm leading-6 text-white/65">If they choose Not interested, their link stops working. Seller records stay private.</p>
+                  <DialogFooter>
+                    <Button type="submit" disabled={shareBusy || shareSent || !shareEmail.trim()} className="h-13 w-full bg-[var(--gold)] text-[#111] hover:bg-[var(--gold-light)]"><Mail className="mr-2 size-5" />{shareBusy ? "Sending…" : shareSent ? "Sent" : "Send private link"}</Button>
+                  </DialogFooter>
+                  {shareStatus && <p role="status" className="text-sm text-white/80">{shareStatus}</p>}
+                </form>
+              </DialogContent>
+            </Dialog>;
+}
+
 function RegistryVehicle({ carId, userEmail, signInPath, onBack }: { carId: string; userEmail: string | null; signInPath: string; onBack: () => void }) {
   const [car, setCar] = useState<RegistryVehicleData | null>(null);
   const [photos, setPhotos] = useState<{ id: string; filename: string; url: string }[]>([]);
@@ -423,12 +473,7 @@ function RegistryVehicle({ carId, userEmail, signInPath, onBack }: { carId: stri
   const [error, setError] = useState("");
   const [requesting, setRequesting] = useState(false);
   const [requested, setRequested] = useState(false);
-  const [shareEmail, setShareEmail] = useState("");
-  const [canSendShare, setCanSendShare] = useState(false);
-  const [shareStatus, setShareStatus] = useState("");
-  const [shareBusy, setShareBusy] = useState(false);
-  const [shareSent, setShareSent] = useState(false);
-  const shareAttempt = useRef("");
+  const [shareEnabledCar, setShareEnabledCar] = useState<string | null>(null);
   const numericPrice = Number(car?.expectedPrice?.replace(/[$,\s]/g, ""));
   const priceGuidance = car?.expectedPrice && Number.isFinite(numericPrice) ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(numericPrice) : car?.expectedPrice || "On request";
   const highlights = car?.highlights.split("\n").map((item) => item.replace(/^[-•]\s*/, "").trim()).filter(Boolean) || [];
@@ -445,7 +490,7 @@ function RegistryVehicle({ carId, userEmail, signInPath, onBack }: { carId: stri
     fetch(`/api/registry/${carId}`, { cache: "no-store" }).then(async (response) => {
       const payload = await response.json() as { car?: RegistryVehicleData; photos?: { id: string; filename: string; url: string }[]; videos?: { id: string; filename: string; url: string; provider?: "upload" | "youtube" }[]; access?: "member" | "staff"; canSendShare?: boolean; totalPhotoCount?: number; lockedPhotoCount?: number; error?: string };
       if (!response.ok || !payload.car) throw new Error(payload.error || "This vehicle could not be opened.");
-      if (active) { setCar(payload.car); setPhotos(payload.photos || []); setVideos(payload.videos || []); setCanSendShare(Boolean(payload.canSendShare)); }
+      if (active) { setCar(payload.car); setPhotos(payload.photos || []); setVideos(payload.videos || []); setShareEnabledCar(payload.canSendShare ? carId : null); }
     }).catch((caught: unknown) => { if (active) setError(caught instanceof Error ? caught.message : "This vehicle could not be opened."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -461,30 +506,7 @@ function RegistryVehicle({ carId, userEmail, signInPath, onBack }: { carId: stri
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Your request could not be saved."); }
     finally { setRequesting(false); }
   };
-  const sendShare = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (shareBusy || shareSent) return;
-    shareAttempt.current ||= crypto.randomUUID();
-    setShareBusy(true);
-    setShareStatus("");
-    try {
-      const response = await fetch(`/api/registry/${carId}/share`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: shareEmail, requestId: shareAttempt.current }),
-      });
-      const payload = await response.json() as { sent?: boolean; error?: string; uncertain?: boolean };
-      if (!response.ok || !payload.sent) {
-        if (!payload.uncertain) shareAttempt.current = "";
-        throw new Error(payload.error || "The email could not be sent.");
-      }
-      setShareSent(true);
-      setShareStatus(`Private link sent to ${shareEmail.trim()}.`);
-    } catch (caught) {
-      setShareStatus(caught instanceof Error ? caught.message : "Delivery wasn’t confirmed.");
-    } finally {
-      setShareBusy(false);
-    }
-  };
+
 
   if (loading) return <main className="min-h-[calc(100vh-5.25rem)] bg-[#101211] px-5 py-14 text-white sm:px-8 lg:px-12"><div className="mx-auto h-[38rem] max-w-[90rem] animate-pulse rounded-2xl bg-white/5" /></main>;
   if (!car) return <main className="grid min-h-[calc(100vh-5.25rem)] place-items-center bg-[#101211] px-5 text-white"><div className="max-w-lg text-center"><h1 className="font-display text-4xl">Vehicle unavailable</h1><p className="mt-4 text-white/60">{error}</p><p className="mt-4"><a href="/contact" className="text-[var(--gold-light)] underline underline-offset-4">Contact Barnaby for a private introduction</a></p><Button onClick={onBack} className="mt-7 bg-[var(--gold)] text-black">Return to the Registry</Button></div></main>;
@@ -518,22 +540,7 @@ function RegistryVehicle({ carId, userEmail, signInPath, onBack }: { carId: stri
             <dl className="mt-8 grid grid-cols-2 gap-3"><div className="rounded-xl border border-white/10 bg-white/[0.035] p-4"><dt className="text-xs font-bold uppercase tracking-[0.12em] text-white/40">Guidance</dt><dd className="mt-2 font-display text-2xl">{priceGuidance}</dd></div><div className="rounded-xl border border-white/10 bg-white/[0.035] p-4"><dt className="text-xs font-bold uppercase tracking-[0.12em] text-white/40">Gallery</dt><dd className="mt-2 font-display text-2xl">{`${photos.length} photos`}</dd></div></dl>
             {error && <p className="mt-5 rounded-lg border border-red-400/25 bg-red-400/10 p-4 text-sm text-red-100">{error}</p>}
             {userEmail ? <Button disabled={requesting || requested} onClick={() => void requestDossier()} className="mt-7 h-14 w-full bg-[var(--gold)] text-base font-semibold text-[#111] hover:bg-[var(--gold-light)]">{requesting ? "Sending request…" : requested ? "Dossier requested" : "Request Private Dossier"}{requested ? <Check className="ml-2 size-5" /> : <ArrowRight className="ml-2 size-5" />}</Button> : <a href={signInPath} target="_top" className="mt-7 inline-flex min-h-14 w-full items-center justify-center rounded-lg bg-[var(--gold)] px-6 font-semibold text-[#111]">Sign in to request dossier<ArrowRight className="ml-2 size-5" /></a>}
-            {canSendShare && <Dialog onOpenChange={(open) => {
-              if (open && shareSent) { setShareEmail(""); setShareStatus(""); setShareSent(false); shareAttempt.current = ""; }
-            }}>
-              <DialogTrigger asChild><Button variant="outline" className="mt-3 h-14 w-full border-white/18 bg-transparent text-base text-white hover:bg-white hover:text-black"><Share2 className="mr-2 size-5" />Share this car</Button></DialogTrigger>
-              <DialogContent className="max-h-[90vh] overflow-y-auto border-white/12 bg-[#171918] p-6 text-white sm:max-w-lg sm:p-8">
-                <DialogHeader><DialogTitle className="font-display text-4xl font-normal">Share this car</DialogTitle><DialogDescription className="mt-2 text-base leading-7 text-white/60">Email a private link to this one car directly from the Registry.</DialogDescription></DialogHeader>
-                <form className="mt-6 space-y-5" onSubmit={sendShare}>
-                  <div><label className="field-label" htmlFor="share-email">Recipient’s email address</label><input id="share-email" type="email" value={shareEmail} required maxLength={254} disabled={shareBusy || shareSent} onChange={(event) => { setShareEmail(event.target.value); shareAttempt.current = ""; setShareStatus(""); }} className="field mt-2" placeholder="friend@example.com" /></div>
-                  <p className="text-sm leading-6 text-white/65">If they choose Not interested, their link stops working. Seller records stay private.</p>
-                  <DialogFooter>
-                    <Button type="submit" disabled={shareBusy || shareSent || !shareEmail.trim()} className="h-13 w-full bg-[var(--gold)] text-[#111] hover:bg-[var(--gold-light)]"><Mail className="mr-2 size-5" />{shareBusy ? "Sending…" : shareSent ? "Sent" : "Send private link"}</Button>
-                  </DialogFooter>
-                  {shareStatus && <p role="status" className="text-sm text-white/80">{shareStatus}</p>}
-                </form>
-              </DialogContent>
-            </Dialog>}
+            {shareEnabledCar === carId && <SendRegistryCar key={carId} carId={carId} fullWidth />}
             <p className="mt-4 text-center text-sm leading-6 text-white/42">Requests are reviewed personally. Source documents remain restricted to Motorcar Society staff.</p>
           </aside>
         </div>
@@ -1572,7 +1579,7 @@ function CarIntake({ setView, existingCarId, onCarCreated, onPreview, signInPath
             <h1 className="mt-3 font-display text-5xl leading-none sm:text-6xl">{existingCarId ? carName : "Add a Car"}</h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-black/58">Get the deal into the system now. Photos and paperwork can follow.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3"><div className="rounded-lg border border-[#60765c]/24 bg-[#60765c]/8 px-4 py-3 text-sm font-semibold text-[#52654e]"><ShieldCheck className="mr-2 inline size-4" />Secure storage active</div>{savedCarId && <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#806c49]/20 bg-white px-4 text-sm font-semibold text-[#6f5b39]">Upload finished hero<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Upload finished hero" onChange={(event) => { void handleUploads(event.target.files, "hero"); event.currentTarget.value = ""; }} /></label>}</div>
+          <div className="flex flex-wrap items-center gap-3"><div className="rounded-lg border border-[#60765c]/24 bg-[#60765c]/8 px-4 py-3 text-sm font-semibold text-[#52654e]"><ShieldCheck className="mr-2 inline size-4" />Secure storage active</div>{savedCarId && returnView === "admin" && <SendRegistryCar key={savedCarId} carId={savedCarId} />}{savedCarId && <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#806c49]/20 bg-white px-4 text-sm font-semibold text-[#6f5b39]">Upload finished hero<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Upload finished hero" onChange={(event) => { void handleUploads(event.target.files, "hero"); event.currentTarget.value = ""; }} /></label>}</div>
         </div>
 
         <nav className="mt-9 grid gap-2 rounded-2xl border border-black/10 bg-white/55 p-2 sm:grid-cols-4" aria-label="Car intake progress">
@@ -2237,7 +2244,7 @@ export default function MotorcarApp({ signInPath, signOutPath, userEmail, initia
   return (
     <div className="min-h-screen bg-[#101211]">
       <Header view={view} setView={(next) => { if (view === "vehicle") window.history.pushState({}, "", "/"); setView(next); }} canAccessDesk={canAccessDesk} canAccessAdmin={canAccessAdmin} userEmail={userEmail} signInPath={signInPath} />
-      {view === "registry" && <Registry setView={setView} onOpenCar={openVehiclePage} userEmail={userEmail} showMemberActions={!canAccessDesk && !canAccessAdmin} />}
+      {view === "registry" && <Registry setView={setView} onOpenCar={openVehiclePage} userEmail={userEmail} showMemberActions={!canAccessDesk && !canAccessAdmin} adminCarActions={canAccessAdmin} />}
       {view === "vehicle" && registryCarId && <RegistryVehicle carId={registryCarId} userEmail={userEmail} signInPath={signInPath} onBack={returnToRegistry} />}
       {view === "wanted" && <WantedVehicleList userEmail={userEmail} signInPath={signInPath} />}
       {view === "desk" && canAccessDesk && <BarnabyDesk signInPath={signInPath} onAddCar={() => { setActiveCarId(null); setView("intake"); }} onOpenCar={(id) => { setActiveCarId(id); setView("intake"); }} />}

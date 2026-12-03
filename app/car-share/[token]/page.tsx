@@ -19,7 +19,7 @@ export default async function CarSharePage({ params, searchParams }: {
       <p className="eyebrow">Motorcar Society · Private Registry</p>
       {share ? <>
         <h1 className="mt-5 font-display text-4xl sm:text-6xl">{[share.car.year, share.car.make, share.car.model].join(" ")}</h1>
-        {share.heroId && <img alt="Shared vehicle" src={`/api/registry/${share.car.id}/photos/${share.heroId}`} className="mt-7 max-h-[57vh] w-full rounded-xl object-contain" />}
+        {share.heroId && <img alt="Shared vehicle" src={`/api/car-share/${token}/photo`} className="mt-7 max-h-[57vh] w-full rounded-xl object-contain" />}
         {share.car.short_description && <p className="mt-7 whitespace-pre-line leading-7 text-white/75">{share.car.short_description}</p>}
         {share.response === "yes" && <p role="status" className="mt-6 text-[#d9c498]">Your interest is recorded. This link stays open.</p>}
         {(await searchParams).response === "retry" && <p role="alert" className="mt-6 text-red-200">Your response wasn’t saved. Please try again.</p>}

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 type Preview = { id: string; title: string; coverUrl: string };
-export function ComingSoon() {
+export function ComingSoon({ onOpenStaffCar }: { onOpenStaffCar?: (carId: string) => void } = {}) {
   const [cars, setCars] = useState<Preview[]>([]), [selected, setSelected] = useState<Preview | null>(null);
   const [startedAt, setStartedAt] = useState(0), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [error, setError] = useState("");
   useEffect(() => { let active = true; fetch("/api/coming-soon", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(data => { if (active) setCars(data?.cars || []); }).catch(() => {}); return () => { active = false; }; }, []);
@@ -21,8 +21,8 @@ export function ComingSoon() {
   return <section className="border-b border-white/10 bg-[#151716] px-5 py-16 sm:px-8 lg:px-12" aria-labelledby="coming-soon-title">
     <div className="mx-auto max-w-[90rem]"><p className="eyebrow">In preparation</p><h2 id="coming-soon-title" className="mt-3 font-display text-4xl text-white sm:text-5xl">Coming Soon</h2><p className="mt-4 max-w-2xl leading-7 text-white/60">These cars are being prepared for the Registry. Select a car to ask Barnaby for more information. Full listings open after release.</p>
       {!cars.length && <p className="mt-8 rounded-xl border border-white/10 p-6 text-white/60">More cars are in preparation. Contact Barnaby about upcoming arrivals.</p>}
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{cars.map(car => <button key={car.id} type="button" onClick={() => { setSelected(car); setStartedAt(Date.now()); setMessage(""); setError(""); }} className="overflow-hidden rounded-xl border border-white/10 bg-[#1d201e] text-left transition hover:border-[var(--gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-light)]">
-        <img src={car.coverUrl} alt={car.title} loading="lazy" className="aspect-[16/9] w-full object-cover" /><div className="p-5"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[var(--gold-light)]">Coming Soon</p><h3 className="mt-2 font-display text-2xl text-white">{car.title}</h3><p className="mt-3 text-sm text-white/60">Ask about this car →</p></div>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{cars.map(car => <button key={car.id} type="button" onClick={() => { if (onOpenStaffCar) { onOpenStaffCar(car.id); return; } setSelected(car); setStartedAt(Date.now()); setMessage(""); setError(""); }} className="overflow-hidden rounded-xl border border-white/10 bg-[#1d201e] text-left transition hover:border-[var(--gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-light)]">
+        <img src={car.coverUrl} alt={car.title} loading="lazy" className="aspect-[16/9] w-full object-cover" /><div className="p-5"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[var(--gold-light)]">Coming Soon</p><h3 className="mt-2 font-display text-2xl text-white">{car.title}</h3><p className="mt-3 text-sm text-white/60">{onOpenStaffCar ? "Open staff car page →" : "Ask about this car →"}</p></div>
       </button>)}</div>
     </div>
     <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy) setSelected(null); }}><DialogContent className="max-h-[90vh] overflow-y-auto border-white/15 bg-[#171a18] text-white"><DialogHeader><DialogTitle className="font-display text-3xl">To learn more about this car</DialogTitle><DialogDescription className="text-white/65">{selected?.title}. Leave your details so Barnaby can follow up.</DialogDescription></DialogHeader>

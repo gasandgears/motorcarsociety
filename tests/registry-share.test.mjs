@@ -17,7 +17,7 @@ async function load(path, modules) {
 
 test("private email invites have distinct links; interest leaves one open and decline only disables its own", async (t) => {
   const carId = "5dc7cb1d-9549-490a-b660-ae4a5d99bb19";
-  const car = { id: carId, year: "1964", make: "Example", model: "Coupe", status: "released", visibility: "private", updated_at: Date.now(), seller_email: "private@example.test" };
+  const car = { id: carId, year: "1964", make: "Example", model: "Coupe", status: "review", visibility: "private", updated_at: Date.now(), seller_email: "private@example.test" };
   const data = { cars: [car], car_files: [], car_introductions: [] };
   const client = { from(table) {
     const filters = [];
@@ -51,7 +51,11 @@ test("private email invites have distinct links; interest leaves one open and de
   });
   const staff = { userId: "fixture-staff", email: "bbforcars@gmail.com", status: "approved", role: "admin" };
   assert.equal(share.canSendCarShare(staff), true);
-  assert.equal(share.canSendCarShare({ ...staff, email: "other@example.test" }), false);
+  assert.equal(share.canSendCarShare({ ...staff, email: "other@example.test" }), true);
+  assert.equal(share.canSendCarShare({ ...staff, role: "member" }), false);
+  assert.equal(share.canSendCarShare({ ...staff, role: "barnaby" }), false);
+  assert.equal(share.normalizeShareNote("  hello  "), "hello");
+  assert.equal(share.normalizeShareNote("x".repeat(1001)), null);
   assert.equal(share.canSendCarShare({ ...staff, status: "pending" }), false);
   assert.equal(share.normalizeShareRecipient("one@example.test, two@example.test"), null);
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -107,6 +111,6 @@ test("private email invites have distinct links; interest leaves one open and de
   assert.equal((await share.openCarShare(tokens[1])).car.id, carId);
   assert.equal((await choose(tokens[0], "yes")).status, 303);
   assert.equal(await share.openCarShare(tokens[0]), null);
-  car.status = "intake";
+  data.cars.length = 0;
   assert.equal(await share.openCarShare(tokens[1]), null);
 });
