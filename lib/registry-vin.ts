@@ -10,7 +10,7 @@ export function redactRegistryVin(value: string, knownVin?: string | null): stri
   const known = raw.replace(/[^a-z0-9]/gi, "");
   let safe = value.normalize("NFKC").replace(/[\u200b-\u200d\u2060\ufeff]/g, "");
   if (known.length >= 3 && /\d/.test(known)) {
-    const pattern = [...known].map(escapePattern).join("[ \\t./_#\\-]*");
+    const pattern = Array.from(known, escapePattern).join("[ \\t./_#\\-]*");
     safe = safe.replace(new RegExp(`(?<![A-Z0-9])${pattern}(?![A-Z0-9])`, "gi"), hidden);
   }
   safe = safe.replace(/\b(?=[A-HJ-NPR-Z0-9]{0,16}\d)[A-HJ-NPR-Z0-9]{17}\b/gi, hidden);
