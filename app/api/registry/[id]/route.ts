@@ -1,5 +1,6 @@
 import { canSendCarShare } from "@/lib/registry-share";
 import { canViewRegistryCar } from "@/lib/registry-access";
+import { redactRegistryVin } from "@/lib/registry-vin";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "@/db";
@@ -34,37 +35,38 @@ export async function GET(request: Request, context: RouteContext) {
 
     const orderedPhotos = photos.sort((a, b) => Number(b.category === "hero") - Number(a.category === "hero") || (a.category === "hero" && b.category === "hero" ? b.createdAt - a.createdAt : 0));
     const visiblePhotos = orderedPhotos;
+    const visibleText = (value: string) => staff ? value : redactRegistryVin(value, car.vin);
     return Response.json({
       car: {
         id: car.id,
-        year: car.year,
-        make: car.make,
-        model: car.model,
-        location: canSeeSensitive ? car.location : "",
-        expectedPrice: canSeeSensitive ? car.expectedPrice : "",
+        year: visibleText(car.year),
+        make: visibleText(car.make),
+        model: visibleText(car.model),
+        location: canSeeSensitive ? visibleText(car.location) : "",
+        expectedPrice: canSeeSensitive ? visibleText(car.expectedPrice) : "",
         notes: staff ? car.notes : "",
-        exteriorColor: car.exteriorColor,
-        interiorColor: car.interiorColor,
-        mileage: car.mileage,
-        bodyStyle: car.bodyStyle,
-        engine: car.engine,
-        transmission: car.transmission,
-        drivetrain: car.drivetrain,
-        registryId: car.registryId,
-        category: car.category,
-        shortDescription: car.shortDescription,
-        overview: car.overview,
-        highlights: car.highlights,
-        conditionSummary: car.conditionSummary,
-        provenance: car.provenance,
-        restorationSummary: car.restorationSummary,
+        exteriorColor: visibleText(car.exteriorColor),
+        interiorColor: visibleText(car.interiorColor),
+        mileage: visibleText(car.mileage),
+        bodyStyle: visibleText(car.bodyStyle),
+        engine: visibleText(car.engine),
+        transmission: visibleText(car.transmission),
+        drivetrain: visibleText(car.drivetrain),
+        registryId: staff ? car.registryId : "",
+        category: visibleText(car.category),
+        shortDescription: visibleText(car.shortDescription),
+        overview: visibleText(car.overview),
+        highlights: visibleText(car.highlights),
+        conditionSummary: visibleText(car.conditionSummary),
+        provenance: visibleText(car.provenance),
+        restorationSummary: visibleText(car.restorationSummary),
         visibility: car.visibility,
         status: car.status,
       },
-      photos: visiblePhotos.map((photo) => ({ id: photo.id, filename: photo.filename, url: `/api/registry/${id}/photos/${photo.id}` })),
+      photos: visiblePhotos.map((photo) => ({ id: photo.id, filename: staff ? photo.filename : "Vehicle photo", url: `/api/registry/${id}/photos/${photo.id}` })),
       totalPhotoCount: orderedPhotos.length,
       lockedPhotoCount: Math.max(0, orderedPhotos.length - visiblePhotos.length),
-      videos: canSeeSensitive ? videos.map((video) => ({ id: video.id, filename: video.filename, url: video.contentType === "video/youtube" ? video.storageKey : `/api/registry/${id}/photos/${video.id}`, provider: video.contentType === "video/youtube" ? "youtube" : "upload" })) : [],
+      videos: canSeeSensitive ? videos.map((video) => ({ id: video.id, filename: staff ? video.filename : "Vehicle video", url: video.contentType === "video/youtube" ? video.storageKey : `/api/registry/${id}/photos/${video.id}`, provider: video.contentType === "video/youtube" ? "youtube" : "upload" })) : [],
       access: staff ? "staff" : "member",
       canSendShare: canSendCarShare(account),
     }, { headers: { "Cache-Control": "private, no-store" } });

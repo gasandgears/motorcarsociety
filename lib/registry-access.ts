@@ -1,3 +1,5 @@
+import { redactRegistryVin } from "./registry-vin";
+
 type RegistryAccessCar = { status: string; visibility: string };
 
 // Released cars may advertise a minimal teaser. Intake and unknown states fail closed.
@@ -10,6 +12,6 @@ export function canViewRegistryCar(car: RegistryAccessCar, staff: boolean, membe
   return staff || (member && canPreviewRegistryCar(car));
 }
 
-export function registryTeaser(car: { id: string; year: string; make: string; model: string; category: string }, heroImageUrl?: string) {
-  return { id: car.id, year: car.year, make: car.make, model: car.model, category: car.category, heroImageUrl };
+export function registryTeaser(car: { id: string; year: string; make: string; model: string; category: string; vin?: string }, heroImageUrl?: string) {
+  return { id: car.id, year: redactRegistryVin(car.year, car.vin), make: redactRegistryVin(car.make, car.vin), model: redactRegistryVin(car.model, car.vin), category: redactRegistryVin(car.category, car.vin), heroImageUrl };
 }

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import ts from 'typescript';
-const source = await readFile(new URL('../lib/registry-access.ts', import.meta.url), 'utf8');
+const vinSource = await readFile(new URL('../lib/registry-vin.ts', import.meta.url), 'utf8');
+const vinJs = ts.transpileModule(vinSource, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
+const vinModule = `data:text/javascript;base64,${Buffer.from(vinJs).toString('base64')}`;
+const { redactRegistryVin } = await import(vinModule);
+const source = (await readFile(new URL('../lib/registry-access.ts', import.meta.url), 'utf8')).replace('./registry-vin', vinModule);
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
 const { canViewRegistryCar, canPreviewRegistryCar, registryTeaser } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 test('Registry access matrix fails closed and preserves staff access', () => {
@@ -45,7 +49,8 @@ test('Public HTML preview has only teaser fields and membership/contact actions'
   assert.match(route, /Log in/);
   assert.match(route, /become a member/);
   assert.match(route, /href="\/contact"/);
-  assert.doesNotMatch(route, /cars\.(sellerName|sellerPhone|sellerEmail|expectedPrice|location|notes|vin|provenance)/);
+  assert.doesNotMatch(route, /cars\.(sellerName|sellerPhone|sellerEmail|expectedPrice|location|notes|provenance)/);
+  assert.match(route, /registryTeaser\(car,/);
 });
 
 test('Seller call notes stay staff-only and source documents retain staff authorization', async () => {
@@ -73,7 +78,7 @@ async function loadRoute(path, account, rows, authenticated = true) {
     return query;
   } };
   globalThis[depsKey] = {
-    canViewRegistryCar, canPreviewRegistryCar, getDb: () => db, cars: schema, carFiles: schema,
+    redactRegistryVin, canSendCarShare: () => false, canViewRegistryCar, canPreviewRegistryCar, getDb: () => db, cars: schema, carFiles: schema,
     and: (...args) => args, asc: x => x, eq: (...args) => args, inArray: (...args) => args,
     getAuthenticatedUser: () => authenticated ? { id: 'fixture-user' } : null,
     getOrCreateAccount: async () => account,
@@ -81,7 +86,7 @@ async function loadRoute(path, account, rows, authenticated = true) {
     serverError: () => Response.json({ error: 'Unexpected fixture error' }, { status: 500 }),
     getBucket: () => ({ get: async () => ({ body: 'fixture-media', writeHttpMetadata: h => h.set('Content-Type', 'image/jpeg') }) }),
   };
-  const prefix = `const {canViewRegistryCar,canPreviewRegistryCar,getDb,cars,carFiles,and,asc,eq,inArray,getAuthenticatedUser,getOrCreateAccount,unauthorized,serverError,getBucket} = globalThis[${JSON.stringify(depsKey)}];\n`;
+  const prefix = `const {redactRegistryVin,canSendCarShare,canViewRegistryCar,canPreviewRegistryCar,getDb,cars,carFiles,and,asc,eq,inArray,getAuthenticatedUser,getOrCreateAccount,unauthorized,serverError,getBucket} = globalThis[${JSON.stringify(depsKey)}];\n`;
   try { return await import(`data:text/javascript;base64,${Buffer.from(prefix + compiled).toString('base64')}`); }
   finally { delete globalThis[depsKey]; }
 }
@@ -131,4 +136,30 @@ test('Finished hero upload uses hero category without regenerating the image or 
   assert.match(source, /aria-label="Upload finished hero"/);
   assert.match(source, /handleUploads\(event.target.files, "hero"\)/);
   assert.match(source, /if \(category === "photos" && !currentHeroId && firstSavedId\) void styleListingHero/);
+});
+
+test('Public text hides known split vintage and modern VINs and labeled partial numbers', () => {
+  assert.equal(redactRegistryVin('1964 Cobra CSX 1234 in red', 'CSX1234'), '1964 Cobra [VIN withheld] in red');
+  assert.equal(redactRegistryVin('VIN: 1M8GDM9AXKP042788; distinct chassis 83705'), 'VIN: [VIN withheld]; distinct chassis [VIN withheld]');
+  assert.equal(redactRegistryVin('VIN ending in 42788'), 'VIN ending in [VIN withheld]');
+  assert.equal(redactRegistryVin('1964 Cobra 427, chassis condition unknown'), '1964 Cobra 427, chassis condition unknown');
+});
+test('Real member detail strips typed identifiers from prose, makes and names; staff retains original fields', async () => {
+  const raw = '1M8GDM9AXKP042788';
+  const car = { id: 'fixture', status: 'released', visibility: 'private', vin: raw, registryId: 'private inventory identity',
+    model: 'Coupe ' + raw, overview: 'Known chassis 83705', provenance: 'VIN ending 42788', notes: 'internal note ' + raw };
+  const photos = [{ id: 'hero', category: 'hero', filename: raw + '.jpg' }];
+  const videos = [{ id: 'video', contentType: 'video/mp4', filename: raw + '.mp4' }];
+  for (const role of ['member', 'admin']) {
+    const route = await loadRoute('../app/api/registry/[id]/route.ts', { role, status: 'approved' }, [[car], photos, videos]);
+    const response = await route.GET(new Request('https://fixture.test'), { params: Promise.resolve({ id: 'fixture' }) });
+    assert.equal(response.status, 200);
+    const result = await response.text();
+    if (role === 'member') {
+      assert.doesNotMatch(result, /1M8GDM9AXKP042788|83705|42788|private inventory identity|internal note/);
+      assert.match(result, /Vehicle photo/);
+    } else {
+      assert.match(result, /1M8GDM9AXKP042788|private inventory identity/);
+    }
+  }
 });
